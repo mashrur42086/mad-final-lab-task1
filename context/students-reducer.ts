@@ -12,6 +12,7 @@ export type StudentsState = Student[];
 // TypeScript's union type ensures only valid actions can be dispatched.
 export type StudentsAction =
     | { type: "ADD_STUDENT"; payload: Student }
+    | { type: "UPDATE_STUDENT"; payload: Student }
     | { type: "REMOVE_STUDENT"; payload: string } // payload = student id
     | { type: "RESET" }
     | { type: "LOAD"; payload: Student[] }; // replace the whole list with data loaded from storage
@@ -24,6 +25,10 @@ export function studentsReducer(state: StudentsState, action: StudentsAction): S
         case "ADD_STUDENT":
             // Prepend the new student so it appears at the top of the list
             return [action.payload, ...state];
+
+        case "UPDATE_STUDENT":
+            // Replace the matching student with the updated object from the server
+            return state.map((s) => (s.id === action.payload.id ? action.payload : s));
 
         case "REMOVE_STUDENT":
             // Return all students except the one with the matching id

@@ -1,63 +1,44 @@
-// context/students-context.tsx
-
-import AsyncStorage from "@react-native-async-storage/async-storage";
+// context/students-context.tsx — API version
+ 
 import React, { createContext, useContext, useEffect, useReducer, useState } from "react";
-import { STUDENTS } from "../data/students";
+import { api } from "../services/api";
 import { StudentsAction, StudentsState, studentsReducer } from "./students-reducer";
-
-// ── Context shape ────────────────────────────────────────
-// Any component that consumes this context receives both
-// the current list AND the dispatch function to update it.
+ 
 interface StudentsContextValue {
     students: StudentsState;
     dispatch: React.Dispatch<StudentsAction>;
-    isLoading: boolean; // true while loading from AsyncStorage
+    isLoading: boolean;
+    error: string | null;
 }
-
-const STORAGE_KEY = "@student_directory";
-
-// createContext requires a default value.
-// We use null and guard against it in the custom hook below.
+ 
 const StudentsContext = createContext<StudentsContextValue | null>(null);
-
-// ── Provider component ───────────────────────────────────
-// Wraps the app and supplies state to all children.
+ 
 interface StudentsProviderProps {
     children: React.ReactNode;
 }
-
+ 
 export function StudentsProvider({ children }: StudentsProviderProps) {
-    // useReducer wires the reducer function to the initial state.
-    // dispatch is a stable function — safe to pass without useCallback.
-    const [students, dispatch] = useReducer(studentsReducer, STUDENTS);
+    // The server is the source of truth, so we start with an empty list
+    const [students, dispatch] = useReducer(studentsReducer, []);
     const [isLoading, setIsLoading] = useState(true);
-
-    // ── LOAD: read saved data from disk on mount ──────────
+    const [error, setError] = useState<string | null>(null);
+ 
+    // Load the student list from the server on mount
     useEffect(() => {
-        AsyncStorage.getItem(STORAGE_KEY)
-            .then((raw) => {
-                if (raw) {
-                    const saved = JSON.parse(raw) as StudentsState;
-                    dispatch({ type: "LOAD", payload: saved });
-                }
+        api.get<StudentsState>("/students")
+            .then(({ data }) => {
+                dispatch({ type: "LOAD", payload: data });
             })
-            .catch((err) => console.error("AsyncStorage load error:", err))
+            .catch((err) => {
+                setError("Could not load students. Is the server running?");
+                console.error(err);
+            })
             .finally(() => setIsLoading(false));
     }, []); // [] — run once on mount only
-
-    // ── SAVE: write to disk whenever students changes ─────
-    useEffect(() => {
-        // Skip saving during the initial load phase
-        if (isLoading) return;
-        AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(students)).catch((err) => console.error("AsyncStorage save error:", err));
-    }, [students, isLoading]); // re-run when students or isLoading changes
-
-    return <StudentsContext.Provider value={{ students, dispatch, isLoading }}>{children}</StudentsContext.Provider>;
+ 
+    return <StudentsContext.Provider value={{ students, dispatch, isLoading, error }}>{children}</StudentsContext.Provider>;
 }
-
-// ── Custom hook ──────────────────────────────────────────
-// Wraps useContext with a guard: throws a helpful error if
-// a component tries to use this hook outside the Provider.
+ 
 export function useStudents(): StudentsContextValue {
     const ctx = useContext(StudentsContext);
     if (!ctx) {
